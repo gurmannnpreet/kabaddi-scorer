@@ -581,3 +581,18 @@ body[data-view="m"] .live { display: flex; flex-direction: column; height: 100vh
 }
 .qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .qr-grid label { display: flex; flex-direction: column; gap: .3rem; font-weight: 700; }
+
+/* Access-code lock screen */
+.lock { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem 16px; background: var(--bg); }
+.lock-card { width: 100%; max-width: 340px; text-align: center; }
+.lock-logo { font-size: 3rem; line-height: 1; }
+.lock h1 { margin: .4rem 0 .2rem; font-size: 1.6rem; }
+.lock-dots { display: flex; justify-content: center; gap: 1rem; margin: 1.4rem 0 .4rem; }
+.lock-dots span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); transition: background .1s, border-color .1s; }
+.lock-dots span.on { background: var(--text); border-color: var(--text); }
+.lock-msg { min-height: 1.4em; color: var(--bad); font-weight: 700; margin-bottom: .6rem; }
+.lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; }
+.lock-pad button { height: 72px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 1.8rem; font-weight: 700; }
+.lock-pad button:active { transform: scale(.95); background: var(--border); }
+.lock-card.shake { animation: lockshake .35s; }
+@keyframes lockshake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }

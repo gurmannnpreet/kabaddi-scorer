@@ -1,5 +1,5 @@
 /* Offline cache: network-first so updates show up, cache fallback when offline */
-const CACHE = 'kabaddi-v2';
+const CACHE = 'kabaddi-v3';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/engine.js', 'js/tournament.js', 'js/presets.js', 'js/store.js', 'js/ui.js',
   'js/views-home.js', 'js/views-tournament.js', 'js/views-match.js', 'js/app.js', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', (e) => {
