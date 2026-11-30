@@ -296,4 +296,33 @@ test('tie decided by tie-breaker counts as a win in the table', () => {
   assert.strictEqual(rows[1].L, 1);
 });
 
+console.log('Circle style');
+test('circle: each raid is 1 point, nobody goes out, raids alternate', () => {
+  const m = mkMatch(8);
+  m.config = Object.assign({}, E.CIRCLE_CONFIG);
+  let S = raid(m, { side: 'A', raider: 'a1', outcome: 'point', failedTacklers: ['b2'] });
+  assert.deepStrictEqual(S.score, { A: 1, B: 0 });
+  assert.strictEqual(S.mat.B.length, 8);
+  assert.strictEqual(S.players.b2.failedTackles, 1);
+  assert.strictEqual(S.ctx.raiding, 'B');
+  assert.strictEqual(S.ctx.bonusLive, false);
+  S = raid(m, { side: 'B', raider: 'b1', outcome: 'stopped', tacklers: ['a3'] });
+  assert.deepStrictEqual(S.score, { A: 2, B: 0 });
+  assert.strictEqual(S.players.a3.tacklePoints, 1);
+  assert.strictEqual(S.mat.B.length, 8);
+  S = raid(m, { side: 'A', raider: 'a1', outcome: 'foul' });
+  assert.deepStrictEqual(S.score, { A: 3, B: 0 });
+  S = raid(m, { side: 'B', raider: 'b2', outcome: 'noTouch' });
+  assert.deepStrictEqual(S.score, { A: 4, B: 0 });
+  S = raid(m, { side: 'A', raider: 'a2', outcome: 'empty' });
+  assert.ok(S.log.at(-1).invalid, 'PKL outcomes are rejected in circle style');
+});
+test('circle: a stop needs exactly one stopper', () => {
+  const m = mkMatch(8);
+  m.config = { style: 'circle' };
+  const S = raid(m, { side: 'A', raider: 'a1', outcome: 'stopped', tacklers: ['b1', 'b2'] });
+  assert.ok(S.log.at(-1).invalid);
+  assert.deepStrictEqual(S.score, { A: 0, B: 0 });
+});
+
 console.log('\n' + passed + ' passed' + (process.exitCode ? ', SOME FAILED' : ''));

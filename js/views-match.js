@@ -30,12 +30,13 @@
   function initSetup(m) {
     const t = tourOf(m);
     const cfg = Object.assign({}, KEngine.DEFAULT_CONFIG, (t && t.settings.matchConfig) || {}, m.config || {});
-    SU = { id: m.id, firstRaid: null, cfg, A: lineupFor(m.teamA), B: lineupFor(m.teamB) };
+    SU = { id: m.id, firstRaid: null, cfg, A: lineupFor(m.teamA, cfg), B: lineupFor(m.teamB, cfg) };
   }
-  function lineupFor(teamId) {
+  function lineupFor(teamId, cfg) {
     const t = Store.team(teamId);
     const ids = t ? t.players.map((p) => p.id) : [];
-    return { starters: ids.slice(0, 7), subs: ids.slice(7, 12) };
+    const n = cfg.playersOnMat;
+    return { starters: ids.slice(0, n), subs: ids.slice(n, n + cfg.maxSubs) };
   }
 
   UI.views.m = {
@@ -79,6 +80,7 @@
     let h = UI.topbar('Match setup', backHref(m));
     h += '<main class="wrap">';
     h += '<div class="setup-title"><span>' + esc(m.code) + (m.round ? ' · ' + esc(m.round) : '') + '</span></div>';
+    h += '<section class="card">' + UI.styleSeg(SU.cfg.style, 'suStyle', '') + '</section>';
     h += '<div class="setup-grid">';
     ['A', 'B'].forEach((s) => {
       const t = Store.team(sideTeam(m, s));
@@ -89,14 +91,15 @@
       const byId = (id) => t.players.find((p) => p.id === id);
       h += '<section class="card setup-team" style="--tc:' + t.color + '">' +
         '<div class="st-head"><span class="team-badge" style="background:' + t.color + '">' + esc(t.short || Store.makeShort(t.name)) + '</span><h2>' + esc(t.name) + '</h2></div>';
-      h += '<div class="st-label">Starting 7 on mat <span class="pill ' + (L.starters.length === 7 ? 'ok' : 'warnp') + '">' + L.starters.length + '/7</span></div><div class="pchips">' +
+      const N = SU.cfg.playersOnMat;
+      h += '<div class="st-label">Starting ' + N + (KEngine.isCircle(SU.cfg) ? ' in the circle' : ' on mat') + ' <span class="pill ' + (L.starters.length === N ? 'ok' : 'warnp') + '">' + L.starters.length + '/' + N + '</span></div><div class="pchips">' +
         (L.starters.length ? L.starters.map((id) => chip(byId(id), 'starter')).join('') : '<p class="muted small">Tap players below to add.</p>') + '</div>';
-      h += '<div class="st-label">Substitutes <span class="pill">' + L.subs.length + '/5</span></div><div class="pchips">' +
+      h += '<div class="st-label">Substitutes <span class="pill">' + L.subs.length + '/' + SU.cfg.maxSubs + '</span></div><div class="pchips">' +
         (L.subs.length ? L.subs.map((id) => chip(byId(id), 'sub')).join('') : '<p class="muted small">None</p>') + '</div>';
       if (others.length) h += '<div class="st-label">Not playing</div><div class="pchips">' + others.map((p) => chip(p, 'none')).join('') + '</div>';
       h += '<div class="row-wrap mt"><button class="btn sm" data-act="suAddPlayer" data-s="' + s + '">' + UI.icon('plus') + ' Add player</button>' +
         (t.players.length === 0 ? '<button class="btn sm" data-act="suNumbered" data-s="' + s + '">Add 12 numbered players</button>' : '') + '</div>';
-      h += '<p class="muted small">Tap a player to move: Starting 7 → Subs → Not playing.</p></section>';
+      h += '<p class="muted small">Tap a player to move: Starting ' + N + ' → Subs → Not playing.</p></section>';
     });
     h += '</div>';
 
@@ -106,9 +109,10 @@
       h += '<button class="toss-btn' + (SU.firstRaid === s ? ' on' : '') + '" data-act="suToss" data-s="' + s + '" style="--tc:' + Store.teamColor(id) + '">' + esc(Store.teamName(id)) + '<small>raids first</small></button>';
     });
     h += '</div>';
+    const circ = KEngine.isCircle(SU.cfg);
     h += '<details class="mt"><summary>Match rules (' + SU.cfg.halfMinutes + ' min halves, ' + SU.cfg.raidSeconds + ' sec raids)</summary><div class="grid3 mt">' +
-      suNum('Minutes per half', 'halfMinutes') + suNum('Raid time (sec)', 'raidSeconds') + suNum('Players on mat', 'playersOnMat') +
-      suNum('Max substitutions', 'maxSubs') + suNum('All-out bonus', 'allOutPoints') + suNum('Do-or-die after empty raids', 'doOrDieAfter') +
+      suNum('Minutes per half', 'halfMinutes') + suNum('Raid time (sec)', 'raidSeconds') + suNum(circ ? 'Players in circle' : 'Players on mat', 'playersOnMat') +
+      suNum('Max substitutions', 'maxSubs') + (circ ? '' : suNum('All-out bonus', 'allOutPoints') + suNum('Do-or-die after empty raids', 'doOrDieAfter')) +
       '</div></details></section>';
     h += '<div class="sticky-cta"><button class="btn primary xl" data-act="suStart">▶ Start match</button></div>';
     h += '</main>';
@@ -118,6 +122,14 @@
     return '<div class="field"><label>' + label + '</label><input class="input" type="number" min="0" inputmode="numeric" value="' + SU.cfg[k] + '" data-change="suCfg" data-k="' + k + '"></div>';
   }
   A.suCfg = (el) => (SU.cfg[el.dataset.k] = Math.max(0, Number(el.value) || 0));
+  A.suStyle = (el) => {
+    const m = getMatch(SU.id);
+    const keep = { halfMinutes: SU.cfg.halfMinutes, raidSeconds: SU.cfg.raidSeconds };
+    SU.cfg = Object.assign({}, KEngine.DEFAULT_CONFIG, el.dataset.v === 'circle' ? KEngine.CIRCLE_CONFIG : { style: 'pkl' }, keep);
+    SU.A = lineupFor(m.teamA, SU.cfg);
+    SU.B = lineupFor(m.teamB, SU.cfg);
+    UI.refresh();
+  };
   A.suTap = (el) => {
     const L = SU[el.dataset.s];
     const pid = el.dataset.pid;
@@ -126,9 +138,9 @@
       L.subs.push(pid);
     } else if (L.subs.includes(pid)) {
       L.subs = L.subs.filter((x) => x !== pid);
-    } else if (L.starters.length < 7) L.starters.push(pid);
-    else if (L.subs.length < 5) L.subs.push(pid);
-    else UI.toast('Squad full (7 + 5). Remove someone first.', 'bad');
+    } else if (L.starters.length < SU.cfg.playersOnMat) L.starters.push(pid);
+    else if (L.subs.length < SU.cfg.maxSubs) L.subs.push(pid);
+    else UI.toast('Squad full (' + SU.cfg.playersOnMat + ' + ' + SU.cfg.maxSubs + '). Remove someone first.', 'bad');
     UI.refresh();
   };
   A.suToss = (el) => {
@@ -143,8 +155,8 @@
     const mm = name.trim().match(/^#?(\d+)[\s.,:-]+(.+)$/);
     const p = mm ? Store.newPlayer(t, mm[2], mm[1]) : Store.newPlayer(t, name.trim(), '');
     const L = SU[el.dataset.s];
-    if (L.starters.length < 7) L.starters.push(p.id);
-    else if (L.subs.length < 5) L.subs.push(p.id);
+    if (L.starters.length < SU.cfg.playersOnMat) L.starters.push(p.id);
+    else if (L.subs.length < SU.cfg.maxSubs) L.subs.push(p.id);
     Store.save();
     UI.refresh();
   };
@@ -152,7 +164,7 @@
     const m = getMatch(SU.id);
     const t = Store.team(sideTeam(m, el.dataset.s));
     for (let i = 1; i <= 12; i++) Store.newPlayer(t, 'Player ' + i, i);
-    SU[el.dataset.s] = lineupFor(t.id);
+    SU[el.dataset.s] = lineupFor(t.id, SU.cfg);
     Store.save();
     UI.refresh();
   };
@@ -344,7 +356,7 @@
     const rc = Store.teamColor(sideTeam(m, R));
     h += '<div class="raidbar" style="--rc:' + rc + '">' +
       '<span class="rb-arrow ' + (R === 'A' ? 'left' : 'right') + '">' + (R === 'A' ? '◀' : '') + ' RAID: <b>' + esc(Store.teamName(sideTeam(m, R))) + '</b> ' + (R === 'B' ? '▶' : '') + '</span>' +
-      (ctx.doOrDie ? '<span class="chip dod">DO-OR-DIE</span>' : ctx.emptyStreak ? '<span class="chip">Empty raids: ' + ctx.emptyStreak + '</span>' : '') +
+      (ctx.circle ? '<span class="chip">⭕ Circle style</span>' : ctx.doOrDie ? '<span class="chip dod">DO-OR-DIE</span>' : ctx.emptyStreak ? '<span class="chip">Empty raids: ' + ctx.emptyStreak + '</span>' : '') +
       (ctx.bonusLive ? '<span class="chip bonus">Bonus line ON</span>' : '') +
       (ctx.superTackleOn ? '<span class="chip st">Super tackle ON</span>' : '') +
       '</div>';
@@ -367,7 +379,7 @@
     return '<div class="sb-team ' + s + (raiding ? ' raiding' : '') + '" style="--tc:' + Store.teamColor(id) + '">' +
       '<div class="sb-name"><span class="sb-short">' + esc(Store.teamShort(id)) + '</span><span class="sb-full">' + esc(Store.teamName(id)) + '</span></div>' +
       '<div class="sb-score">' + S.score[s] + '</div>' +
-      '<div class="sb-break">R ' + b.raid + ' · T ' + b.tackle + ' · AO ' + b.allOut + ' · E ' + b.extra + '</div>' +
+      '<div class="sb-break">' + (S.ctx.circle ? 'Raid ' + b.raid + ' · Stop ' + b.tackle + ' · Other ' + b.extra : 'R ' + b.raid + ' · T ' + b.tackle + ' · AO ' + b.allOut + ' · E ' + b.extra) + '</div>' +
       '</div>';
   }
   function tbtn(icon, label, act, disabled) {
@@ -386,8 +398,8 @@
     else cls += ' dim';
     let h = '<section class="' + cls + '" style="--tc:' + Store.teamColor(id) + '">';
     h += '<div class="mat-head"><span class="mat-name">' + esc(Store.teamName(id)) + '</span>' +
-      '<span class="mat-count"><b>' + S.mat[s].length + '</b> on mat</span>' +
-      (raiding ? '<span class="mat-role raid">RAIDING</span>' : '<span class="mat-role def">DEFENDING</span>') + '</div>';
+      '<span class="mat-count"><b>' + S.mat[s].length + '</b> ' + (S.ctx.circle ? 'in circle' : 'on mat') + '</span>' +
+      (raiding ? '<span class="mat-role raid">RAIDING</span>' : '<span class="mat-role def">' + (S.ctx.circle ? 'STOPPING' : 'DEFENDING') + '</span>') + '</div>';
     h += '<div class="tokens">';
     S.mat[s].forEach((pid) => {
       let c = '';
@@ -398,7 +410,7 @@
       }
       if (!raiding && LS.sel.includes(pid)) {
         c += ' picked';
-        badge += '<span class="tok-badge pick">' + (LS.sel.length === 1 ? 'TAPPED' : LS.sel.indexOf(pid) + 1) + '</span>';
+        badge += '<span class="tok-badge pick">' + (LS.sel.length === 1 ? (S.ctx.circle ? 'STOPPER' : 'TAPPED') : LS.sel.indexOf(pid) + 1) + '</span>';
         if (LS.tried.includes(pid)) {
           c += ' tried';
           badge += '<span class="tok-badge tried">TRIED TACKLE</span>';
@@ -408,7 +420,8 @@
     });
     if (!S.mat[s].length) h += '<p class="muted small">Nobody on mat</p>';
     h += '</div>';
-    // out list
+    // out list (circle style has no outs)
+    if (!S.ctx.circle) {
     h += '<div class="outrow"><span class="out-label">OUT' + (S.out[s].length ? ' · revive order →' : '') + '</span><div class="out-list">';
     if (!S.out[s].length) h += '<span class="muted small">none</span>';
     S.out[s].forEach((pid, i) => {
@@ -416,6 +429,7 @@
       h += '<span class="otok" title="' + esc(p.name) + '"><i>' + (i + 1) + '</i>' + esc(p.number) + ' <small>' + esc((p.name || '').split(' ')[0]) + '</small></span>';
     });
     h += '</div></div>';
+    }
     if (S.suspended[s].length || S.red[s].length) {
       h += '<div class="outrow"><span class="out-label">CARDS</span><div class="out-list">' +
         S.suspended[s].map((pid) => '<button class="otok yellow" data-act="returnPlayer" data-side="' + s + '" data-pid="' + pid + '">🟨 ' + esc(m.players[pid].number) + ' <small>tap to return</small></button>').join('') +
@@ -443,6 +457,7 @@
         (last ? '<div class="last-entry">Last: ' + esc(last.text) + ' ' + ptsLabel(m, last) + '</div>' : '<div class="last-entry muted">Match ready. First raid by ' + rName + '.</div>') +
         '</div>';
     }
+    if (step === 'raid' && ctx.circle) return circleSheet(m, S, rName, dName, raiderName, timer);
     if (step === 'raid') {
       const n = LS.sel.length;
       const dn = (pid) => esc(KEngine.pname(m, pid));
@@ -486,6 +501,31 @@
       return h + '</div>';
     }
     return '';
+  }
+
+  function circleSheet(m, S, rName, dName, raiderName, timer) {
+    const R = S.ctx.raiding;
+    const D = S.ctx.defending;
+    const n = LS.sel.length;
+    const dn = (pid) => esc(KEngine.pname(m, pid));
+    const rc = Store.teamColor(sideTeam(m, R));
+    const dc = Store.teamColor(sideTeam(m, D));
+    const arrow = D === 'A' ? '◀' : '▶';
+    const good = {
+      act: 'circlePoint', icon: '✅', title: 'Raider POINT',
+      sub: '+1 ' + rName + (n ? ' · got past ' + (n === 1 ? dn(LS.sel[0]) : n + ' stoppers') : ' · touched & back'),
+    };
+    let bad;
+    if (n === 0) bad = { act: 'circleNoTouch', icon: '🚫', title: 'No touch / raider foul', sub: '+1 ' + dName };
+    else if (n === 1) bad = { act: 'circleStop', icon: '🛑', title: 'STOPPED by ' + dn(LS.sel[0]), sub: '+1 ' + dName };
+    else bad = { icon: '🛑', title: 'Stop?', sub: 'only ONE stopper can stop — tap the one who stopped', disabled: true };
+    const btn = (b, cls) => '<button class="ob ' + cls + '"' + (b.act ? ' data-act="' + b.act + '"' : '') + (b.disabled ? ' disabled' : '') + '><span class="ob-i">' + b.icon + '</span><b>' + b.title + '</b><small>' + b.sub + '</small></button>';
+    return '<div class="sheet-step">' +
+      '<div class="prompt"><span>Raider: <b style="color:' + rc + '">' + raiderName + '</b></span> ' + timer + '<button class="link" data-act="cancelRaid">✕ cancel</button></div>' +
+      '<div class="hint">' + (n ? 'Stopper tapped. Press the result:' : 'Tap the <b style="color:' + dc + '">' + dName + '</b> stopper who went for him ' + arrow + ' — or press a result:') + '</div>' +
+      '<div class="result-grid">' + btn(good, 'good') + btn(bad, 'bad') + '</div>' +
+      '<div class="more-row"><button class="link" data-act="circleFoul">⚠️ Stopper foul (2 stoppers / illegal hold) → +1 ' + esc(Store.teamShort(sideTeam(m, R))) + '</button></div>' +
+      '</div>';
   }
 
   function ptsLabel(m, e) {
@@ -580,12 +620,13 @@
     if (!entry) return;
     const colorFor = (s) => Store.teamColor(sideTeam(m, s));
     const scorer = entry.pts.A > entry.pts.B ? 'A' : 'B';
-    const order = ['ALL OUT', 'SUPER TACKLE', 'SUPER RAID', 'SUPER 10', 'HIGH 5'];
+    const order = ['ALL OUT', 'SUPER TACKLE', 'SUPER RAID', 'SUPER 10', 'HIGH 5', '10 POINTS', '5 STOPS'];
     const tag = order.find((x) => entry.tags.includes(x));
     if (tag) {
       let txt = tag;
       if (tag === 'ALL OUT') txt = 'ALL OUT! <small>+' + Store.state(m).cfg.allOutPoints + ' ' + esc(Store.teamShort(sideTeam(m, opp(entry.allOut)))) + '</small>';
-      if (tag === 'SUPER 10' || tag === 'SUPER RAID') txt = tag + '! <small>' + esc(KEngine.pname(m, entry.raider)) + '</small>';
+      if (tag === '5 STOPS') txt = '5 STOPS! <small>' + esc(KEngine.pname(m, (Store.data.matches[m.id].events.at(-1).tacklers || [])[0])) + '</small>';
+      if (tag === 'SUPER 10' || tag === 'SUPER RAID' || tag === '10 POINTS') txt = tag + '! <small>' + esc(KEngine.pname(m, entry.raider)) + '</small>';
       UI.banner(txt, colorFor(tag === 'ALL OUT' ? opp(entry.allOut) : scorer));
       UI.beep(1046, 160, 2);
     } else if (entry.pts.A || entry.pts.B) {
@@ -604,6 +645,20 @@
     const S = Store.state(m);
     const { entry } = pushEvent(m, { t: 'raid', side: S.ctx.raiding, raider: LS.raider, outcome: 'success', touched: LS.sel.slice(), failedTacklers: LS.tried.slice(), bonus: LS.bonus && S.ctx.bonusLive });
     afterCommit(m, entry);
+  };
+  function circleCommit(outcome, extra) {
+    const m = cur();
+    const S = Store.state(m);
+    UI.closeModal();
+    const { entry } = pushEvent(m, Object.assign({ t: 'raid', side: S.ctx.raiding, raider: LS.raider, outcome }, extra));
+    afterCommit(m, entry);
+  }
+  A.circlePoint = () => circleCommit('point', { failedTacklers: LS.sel.slice() });
+  A.circleNoTouch = () => circleCommit('noTouch', {});
+  A.circleFoul = () => circleCommit('foul', { tacklers: LS.sel.slice() });
+  A.circleStop = () => {
+    if (LS.sel.length !== 1) return UI.toast('Tap the one stopper who stopped the raider', 'bad');
+    circleCommit('stopped', { tacklers: LS.sel.slice() });
   };
   A.commitTackle = () => {
     const m = cur();
@@ -999,12 +1054,15 @@
     }
 
     // breakdown
-    const rows = [['Raid points', 'raid'], ['Tackle points', 'tackle'], ['All-out points', 'allOut'], ['Extras', 'extra']];
+    const circ = S.ctx.circle;
+    const rows = circ ? [['Raid points', 'raid'], ['Stop points', 'tackle'], ['Fouls & other', 'extra']] : [['Raid points', 'raid'], ['Tackle points', 'tackle'], ['All-out points', 'allOut'], ['Extras', 'extra']];
     h += '<div class="card"><h3>Points breakdown</h3><table class="cmp"><tbody>';
     rows.forEach(([l, k]) => (h += cmpRow(l, S.breakdown.A[k], S.breakdown.B[k])));
-    h += cmpRow('All-outs inflicted', S.allOutsSuffered.B, S.allOutsSuffered.A);
-    h += cmpRow('Super raids', S.superRaids.A, S.superRaids.B);
-    h += cmpRow('Super tackles', S.superTackles.A, S.superTackles.B);
+    if (!circ) {
+      h += cmpRow('All-outs inflicted', S.allOutsSuffered.B, S.allOutsSuffered.A);
+      h += cmpRow('Super raids', S.superRaids.A, S.superRaids.B);
+      h += cmpRow('Super tackles', S.superTackles.A, S.superTackles.B);
+    }
     h += cmpRow('Raids', S.raidCount.A, S.raidCount.B);
     h += '</tbody></table></div>';
 
@@ -1015,7 +1073,7 @@
     const bd = best((s) => s.tacklePoints);
     const bt = best((s) => s.raidPoints + s.tacklePoints);
     h += '<div class="perf">';
-    [['⚡ Best raider', br, (s) => s.raidPoints + ' raid pts'], ['🛡 Best defender', bd, (s) => s.tacklePoints + ' tackle pts'], ['⭐ Most valuable', bt, (s) => s.raidPoints + s.tacklePoints + ' total pts']].forEach(([l, p, f]) => {
+    [['⚡ Best raider', br, (s) => s.raidPoints + ' raid pts'], [circ ? '🛡 Best stopper (jaafi)' : '🛡 Best defender', bd, (s) => s.tacklePoints + (circ ? (s.tacklePoints === 1 ? ' stop' : ' stops') : ' tackle pts')], ['⭐ Most valuable', bt, (s) => s.raidPoints + s.tacklePoints + ' total pts']].forEach(([l, p, f]) => {
       if (!p || !f(p.st).match(/^[1-9]/)) return;
       h += '<div class="card perf-card" style="--tc:' + Store.teamColor(sideTeam(m, p.side)) + '"><div class="muted small">' + l + '</div><div class="perf-name">' + esc(KEngine.pname(m, p.pid)) + '</div><div class="muted small">' + esc(Store.teamName(sideTeam(m, p.side))) + '</div><div class="perf-val">' + f(p.st) + '</div></div>';
     });
@@ -1028,6 +1086,16 @@
     ['A', 'B'].forEach((s) => {
       const id = sideTeam(m, s);
       const ps = S.squad[s].filter((pid) => m.players[pid]);
+      if (circ) {
+        h += '<div class="card table-card"><h3>' + UI.teamDot(id, 12) + ' ' + esc(Store.teamName(id)) + '</h3><div class="table-scroll"><table class="standings ptable"><thead><tr>' +
+          '<th class="l">Player</th><th>Raids</th><th title="Points scored raiding">Raid pts</th><th title="Raids stopped or no touch">Failed raids</th><th title="Stops made / tried">Stops</th><th>Total</th></tr></thead><tbody>' +
+          ps.map((pid) => {
+            const st = stat(S, pid);
+            return '<tr class="' + (S.played[pid] ? '' : 'dnp') + '"><td class="l">' + esc(KEngine.pname(m, pid)) + (st.yellow ? ' 🟨' : '') + (st.red ? ' 🟥' : '') + (S.played[pid] ? '' : ' <span class="muted tiny">did not play</span>') + '</td>' +
+              '<td>' + st.raids + '</td><td><b>' + st.raidPoints + '</b></td><td>' + st.unsuccessfulRaids + '</td><td><b>' + st.tacklePoints + '</b>/' + st.tackleAttempts + '</td><td><b>' + (st.raidPoints + st.tacklePoints) + '</b></td></tr>';
+          }).join('') + '</tbody></table></div></div>';
+        return;
+      }
       h += '<div class="card table-card"><h3>' + UI.teamDot(id, 12) + ' ' + esc(Store.teamName(id)) + '</h3><div class="table-scroll"><table class="standings ptable"><thead><tr>' +
         '<th class="l">Player</th><th title="Raids">Raids</th><th title="Successful / Empty / Unsuccessful">S/E/U</th><th title="Touch points">Touch</th><th title="Bonus points">Bonus</th><th title="Raid points">Raid pts</th>' +
         '<th title="Successful tackles / attempts">Tackles</th><th title="Tackle points">Tkl pts</th><th title="Times out">Out</th><th>Total</th></tr></thead><tbody>';

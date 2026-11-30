@@ -16,7 +16,13 @@
     allOutPoints: 2,
     doOrDieAfter: 2, // after 2 empty raids, the 3rd is do-or-die
     timeoutsPerHalf: 2,
+    style: 'pkl', // 'pkl' (mat) or 'circle' (Punjab / circle style)
   };
+
+  // Punjab circle style: 8 a side, one raider vs one stopper, nobody is ever "out".
+  // Every raid gives exactly 1 point to one team.
+  const CIRCLE_CONFIG = { style: 'circle', playersOnMat: 8, maxSubs: 4, halfMinutes: 20, raidSeconds: 30, halves: 2 };
+  const isCircle = (cfg) => !!cfg && cfg.style === 'circle';
 
   const STAT_KEYS = [
     'raids', 'successfulRaids', 'unsuccessfulRaids', 'emptyRaids',
@@ -130,12 +136,14 @@
     // current raid context
     const R = S.nextRaid;
     const D = opp(R);
+    const circ = isCircle(cfg);
     S.ctx = {
       raiding: R,
       defending: D,
-      doOrDie: S.emptyStreak[R] >= cfg.doOrDieAfter,
-      bonusLive: S.mat[D].length >= cfg.bonusMinDefenders,
-      superTackleOn: S.mat[D].length <= cfg.superTackleMax && S.mat[D].length > 0,
+      circle: circ,
+      doOrDie: !circ && S.emptyStreak[R] >= cfg.doOrDieAfter,
+      bonusLive: !circ && S.mat[D].length >= cfg.bonusMinDefenders,
+      superTackleOn: !circ && S.mat[D].length <= cfg.superTackleMax && S.mat[D].length > 0,
       emptyStreak: S.emptyStreak[R],
     };
     return S;
@@ -199,6 +207,10 @@
     const N = (pid) => pname(match, pid);
     switch (ev.t) {
       case 'raid': {
+        if (isCircle(cfg)) {
+          circleRaid(S, ev, entry, st, N);
+          break;
+        }
         const R = ev.side;
         const D = opp(R);
         const raider = ev.raider;
@@ -426,6 +438,72 @@
     }
   }
 
+  /* Circle style raid: outcome is
+   *  'point'   raider touched and got back       → +1 raiding team (failedTacklers = stoppers who tried)
+   *  'stopped' one stopper held the raider        → +1 defending team (tacklers = [stopper])
+   *  'foul'    stopper foul (2 stoppers, illegal) → +1 raiding team
+   *  'noTouch' no touch in time / raider foul     → +1 defending team */
+  function circleRaid(S, ev, entry, st, N) {
+    const R = ev.side;
+    const D = opp(R);
+    const raider = ev.raider;
+    if (!S.mat[R].includes(raider)) throw new Error('raider not on field');
+    const onD = (p) => S.mat[D].includes(p);
+    S.raidNo++;
+    S.raidCount[R]++;
+    entry.raidNo = S.raidNo;
+    entry.raider = raider;
+    const rs = st(raider);
+    rs.raids++;
+    const head = 'Raid ' + S.raidNo + ' · ' + N(raider);
+    const outcome = ev.outcome;
+    entry.outcome = outcome;
+    if (outcome === 'point') {
+      const tried = uniq(ev.failedTacklers || []).filter(onD);
+      tried.forEach((p) => {
+        st(p).tackleAttempts++;
+        st(p).failedTackles++;
+      });
+      const before = rs.raidPoints;
+      addPoints(S, R, 1, 'raid', entry);
+      rs.raidPoints++;
+      rs.touchPoints++;
+      rs.successfulRaids++;
+      if (before < 10 && rs.raidPoints >= 10) entry.tags.push('10 POINTS');
+      entry.text = head + ' — point' + (tried.length ? ' (got past ' + tried.map(N).join(', ') + ')' : '');
+      entry.result = 'success';
+    } else if (outcome === 'stopped') {
+      const stopper = uniq(ev.tacklers || []).filter(onD);
+      if (stopper.length !== 1) throw new Error('a stop needs exactly one stopper');
+      const ts = st(stopper[0]);
+      const b = ts.tacklePoints;
+      ts.tackleAttempts++;
+      ts.successfulTackles++;
+      ts.tacklePoints++;
+      if (b < 5 && ts.tacklePoints >= 5) entry.tags.push('5 STOPS');
+      rs.unsuccessfulRaids++;
+      addPoints(S, D, 1, 'tackle', entry);
+      entry.text = head + ' — STOPPED by ' + N(stopper[0]);
+      entry.result = 'tackled';
+    } else if (outcome === 'foul') {
+      addPoints(S, R, 1, 'extra', entry);
+      rs.successfulRaids++;
+      entry.tags.push('FOUL');
+      const by = uniq(ev.tacklers || []).filter(onD);
+      entry.text = head + ' — stopper foul, point to raider\'s team' + (by.length ? ' (' + by.map(N).join(', ') + ')' : '');
+      entry.result = 'success';
+    } else if (outcome === 'noTouch') {
+      addPoints(S, D, 1, 'extra', entry);
+      rs.unsuccessfulRaids++;
+      rs.emptyRaids++;
+      entry.text = head + ' — no touch / raider foul, point to stoppers';
+      entry.result = 'out';
+    } else {
+      throw new Error('unknown outcome');
+    }
+    S.nextRaid = D;
+  }
+
   function uniq(a) {
     return Array.from(new Set(a));
   }
@@ -461,7 +539,7 @@
     return { main, tb, hasTB, total: { A: S.score.A, B: S.score.B }, winner, by, tie: main.A === main.B };
   }
 
-  const Engine = { DEFAULT_CONFIG, STAT_KEYS, computeState, result, pname, periodLabel, opp, blankStats };
+  const Engine = { DEFAULT_CONFIG, CIRCLE_CONFIG, isCircle, STAT_KEYS, computeState, result, pname, periodLabel, opp, blankStats };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
   else root.KEngine = Engine;
 })(this);

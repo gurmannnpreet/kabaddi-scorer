@@ -11,7 +11,7 @@
       name: '',
       teamIds: [],
       format: { type: 'league_ko', legs: 1, qualifiers: 4, playoff: 'standard', groupsCount: 2, perGroup: 2, thirdPlace: false },
-      cfg: { halfMinutes: 20, raidSeconds: 30 },
+      cfg: { halfMinutes: 20, raidSeconds: 30, style: 'pkl' },
       points: Object.assign({}, KTour.DEFAULT_POINTS),
       leagueTiebreak: false,
     };
@@ -89,7 +89,8 @@
 
       // 4. rules
       h += '<section class="step"><div class="step-n">4</div><div class="step-body"><h2>Match rules</h2>' +
-        '<div class="grid3">' +
+        UI.styleSeg(W.cfg.style, 'wStyle', '') +
+        '<div class="grid3 mt">' +
         numField('Minutes per half', 'cfg.halfMinutes', W.cfg.halfMinutes) +
         numField('Raid time (sec)', 'cfg.raidSeconds', W.cfg.raidSeconds) +
         '</div>' + (W.format.type !== 'knockout' ? '<div class="field mt"><label>If a league match is tied</label><div class="seg">' +
@@ -164,6 +165,10 @@
     W.format.type = el.dataset.v;
     UI.refresh();
   };
+  A.wStyle = (el) => {
+    W.cfg.style = el.dataset.v;
+    UI.refresh();
+  };
   A.wOpt = (el) => {
     let v = el.dataset.v;
     if (v === 'true' || v === 'false') v = v === 'true';
@@ -196,7 +201,7 @@
       stages: [],
       format: f,
       settings: {
-        matchConfig: { halfMinutes: W.cfg.halfMinutes || 20, raidSeconds: W.cfg.raidSeconds || 30 },
+        matchConfig: Object.assign(W.cfg.style === 'circle' ? Object.assign({}, KEngine.CIRCLE_CONFIG) : {}, { halfMinutes: W.cfg.halfMinutes || 20, raidSeconds: W.cfg.raidSeconds || 30 }),
         points: Object.assign({}, W.points),
         leagueTiebreak: !!W.leagueTiebreak,
       },
@@ -452,7 +457,8 @@
     const p = Object.assign({}, KTour.DEFAULT_POINTS, t.settings.points || {});
     let h = '<div class="card narrow-card">' +
       '<div class="field"><label>Tournament name</label><input class="input big" value="' + esc(t.name) + '" data-change="tSet" data-k="name" data-t="' + t.id + '"></div>' +
-      '<div class="grid3">' +
+      UI.styleSeg(c.style || 'pkl', 'tStyle', ' data-t="' + t.id + '"') +
+      '<div class="grid3 mt">' +
       tNum('Minutes per half', 'matchConfig.halfMinutes', c.halfMinutes || 20, t) +
       tNum('Raid time (sec)', 'matchConfig.raidSeconds', c.raidSeconds || 30, t) +
       '</div><h3 class="mt">League points</h3><div class="grid3">' +
@@ -471,6 +477,20 @@
   function tNum(label, key, v, t) {
     return '<div class="field"><label>' + label + '</label><input class="input" type="number" min="0" inputmode="numeric" value="' + v + '" data-change="tSet" data-k="' + key + '" data-t="' + t.id + '"></div>';
   }
+  A.tStyle = (el) => {
+    const t = Store.data.tournaments[el.dataset.t];
+    const c = (t.settings.matchConfig = t.settings.matchConfig || {});
+    if (el.dataset.v === 'circle') Object.assign(c, { style: 'circle', playersOnMat: 8, maxSubs: 4 });
+    else {
+      c.style = 'pkl';
+      delete c.playersOnMat;
+      delete c.maxSubs;
+    }
+    t.updatedAt = Date.now();
+    Store.save();
+    UI.toast('Saved — applies to matches not started yet', 'good', 1500);
+    UI.refresh();
+  };
   A.tSet = (el) => {
     const t = Store.data.tournaments[el.dataset.t];
     const k = el.dataset.k;
@@ -702,12 +722,12 @@
   };
 
   /* ================= QUICK MATCH ================= */
-  let QM = { a: null, b: null };
+  let QM = { a: null, b: null, style: 'pkl' };
   UI.views.quick = {
     render() {
       const teams = Object.values(Store.data.teams).sort((a, b) => a.name.localeCompare(b.name));
       let h = UI.topbar('Quick Match', '#/');
-      h += '<main class="wrap narrow"><p class="muted">A single friendly match, not part of a tournament.</p>';
+      h += '<main class="wrap narrow"><p class="muted">A single friendly match, not part of a tournament.</p>' + UI.styleSeg(QM.style, 'qmStyle', '');
       ['a', 'b'].forEach((k, i) => {
         h += '<h2 class="section">Team ' + (i + 1) + '</h2><div class="team-pick">';
         teams.forEach((t) => {
@@ -720,6 +740,10 @@
       h += '<div class="sticky-cta"><button class="btn primary xl" data-act="qmGo"' + (QM.a && QM.b ? '' : ' disabled') + '>Next: pick players ›</button></div></main>';
       return h;
     },
+  };
+  A.qmStyle = (el) => {
+    QM.style = el.dataset.v;
+    UI.refresh();
   };
   A.qmPick = (el) => {
     QM[el.dataset.k] = el.dataset.id;
@@ -735,9 +759,10 @@
   };
   A.qmGo = () => {
     const m = KTour.newMatch(null, null, { teamA: QM.a, teamB: QM.b, code: 'Friendly', round: 'Quick match' });
+    if (QM.style === 'circle') m.config = Object.assign({}, KEngine.CIRCLE_CONFIG);
     Store.data.matches[m.id] = m;
     Store.save();
-    QM = { a: null, b: null };
+    QM = { a: null, b: null, style: QM.style };
     UI.go('#/m/' + m.id + '/setup');
   };
 

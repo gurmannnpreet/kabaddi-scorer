@@ -31,6 +31,17 @@ The app handles the rest: revivals in the right order, all-outs (+2), super tack
 
 **Undo** reverses the last entry. To fix an older mistake, open **Log** and delete the wrong entry. Everything after it is recalculated.
 
+## Punjab circle style
+
+When you create a tournament, quick match or match, choose **Punjab circle style**. Each team has 8 players and up to 4 subs. One raider faces one stopper, nobody goes out, and every raid gives exactly 1 point to one team.
+
+1. **Tap the raider.**
+2. Optionally **tap the stopper** who went for him.
+3. Press **✅ Raider POINT** (he touched and got back) or **🛑 STOPPED by …** (only one stopper can be selected). With no stopper tapped, the red button is **No touch / raider foul**.
+4. **⚠️ Stopper foul** (two stoppers, or an illegal hold) gives the point to the raiding team.
+
+The scorecard shows raid points, stops and the best stopper (jaafi).
+
 ## Features
 
 - Tournaments: league, knockout, league + playoffs (top 2, top 4, PKL top 6, top 8), groups + knockout, optional 3rd-place match. You can add stages or single matches whenever you want.

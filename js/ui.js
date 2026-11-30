@@ -259,6 +259,14 @@
     if (e.key === 'Escape' && document.getElementById('modal')) UI.closeModal();
   });
 
+  /** Two big buttons to pick the kabaddi style (PKL mat or Punjab circle). */
+  UI.styleSeg = (cur, act, extra) =>
+    '<div class="field"><label>Kabaddi style</label><div class="style-pick">' +
+    [['pkl', '🟦', 'PKL / mat style', '7 a side · outs & revivals · bonus, all-outs'],
+      ['circle', '⭕', 'Punjab circle style', '8 a side · 1 raider vs 1 stopper · 1 point per raid']]
+      .map(([v, i, t, sub]) => '<button type="button" class="style-btn' + ((cur || 'pkl') === v ? ' on' : '') + '" data-act="' + act + '" data-v="' + v + '"' + (extra || '') + '><span class="sb-i">' + i + '</span><b>' + t + '</b><small>' + sub + '</small></button>')
+      .join('') + '</div></div>';
+
   window.UI = UI;
   window.esc = esc;
 })();
